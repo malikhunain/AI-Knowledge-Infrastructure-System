@@ -1,0 +1,69 @@
+# Core Framework
+fastapi==0.109.0
+uvicorn[standard]==0.27.0
+pydantic==2.5.3
+pydantic-settings==2.1.0
+
+# Database
+sqlalchemy==2.0.25
+alembic==1.13.1
+psycopg2-binary==2.9.9
+asyncpg==0.29.0
+
+# Vector & Search - UPDATED for Production
+qdrant-client==1.7.0
+llama-index==0.10.0
+llama-index-vector-stores-qdrant==0.2.0
+llama-index-embeddings-huggingface==0.1.4
+sentence-transformers==2.3.1
+elasticsearch==8.11.1
+
+# LLM Clients
+openai==1.10.0
+anthropic==0.18.1
+tiktoken==0.5.2
+
+# Data Ingestion
+PyGithub==2.1.1
+google-api-python-client==2.116.0
+google-auth-httplib2==0.2.0
+google-auth-oauthlib==1.2.0
+notion-client==2.2.1
+PyPDF2==3.0.1
+pypdf==4.0.1
+
+# Processing & NLP
+langchain==0.1.6
+langchain-community==0.0.17
+spacy==3.7.2
+beautifulsoup4==4.12.3
+markdown==3.5.2
+
+# Task Queue
+celery==5.3.6
+redis==5.0.1
+
+# Security
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.6
+cryptography==42.0.2
+
+# Utilities
+python-dotenv==1.0.1
+httpx==0.26.0
+aiofiles==23.2.1
+tenacity==8.2.3
+pyyaml==6.0.1
+
+# Monitoring & Logging
+prometheus-client==0.19.0
+python-json-logger==2.0.7
+
+# Development
+pytest==7.4.4
+pytest-asyncio==0.23.3
+pytest-cov==4.1.0
+black==24.1.1
+ruff==0.1.14
+mypy==1.8.0

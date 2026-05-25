@@ -1,0 +1,176 @@
+version: '3.8'
+
+services:
+  # PostgreSQL for metadata, users, permissions (FR-18, FR-19)
+  postgres:
+    image: postgres:15-alpine
+    container_name: akis_postgres
+    environment:
+      POSTGRES_DB: akis
+      POSTGRES_USER: akis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-akis_secure_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U akis"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - akis_network
+
+  # Redis for task queue (Celery)
+  redis:
+    image: redis:7-alpine
+    container_name: akis_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - akis_network
+
+  # Elasticsearch for keyword search (FR-8)
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: akis_elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    networks:
+      - akis_network
+
+  # Qdrant for vector storage (FR-7) - Production-grade, Rust-based
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: akis_qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    environment:
+      - QDRANT__SERVICE__GRPC_PORT=6334
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:6333/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - akis_network
+
+  # Main AKIS API service
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: akis_api
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://akis:${POSTGRES_PASSWORD:-akis_secure_password}@postgres:5432/akis
+      - REDIS_URL=redis://redis:6379/0
+      - ELASTICSEARCH_HOST=elasticsearch
+      - QDRANT_HOST=qdrant
+      - QDRANT_PORT=6333
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./config:/app/config
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      chromadb:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+    networks:
+      - akis_network
+
+  # Celery worker for background tasks (ingestion, processing)
+  celery_worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: akis_celery_worker
+    command: celery -A src.ingestion.scheduler worker --loglevel=info
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://akis:${POSTGRES_PASSWORD:-akis_secure_password}@postgres:5432/akis
+      - REDIS_URL=redis://redis:6379/0
+      - ELASTICSEARCH_HOST=elasticsearch
+      - CHROMA_HOST=chromadb
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./config:/app/config
+    depends_on:
+      - postgres
+      - redis
+      - elasticsearch
+      - chromadb
+    restart: unless-stopped
+    networks:
+      - akis_network
+
+  # Celery Beat for scheduled tasks (FR-3)
+  celery_beat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: akis_celery_beat
+    command: celery -A src.ingestion.scheduler beat --loglevel=info
+    env_file:
+      - .env
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+    volumes:
+      - ./data:/app/data
+      - ./logs:/app/logs
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - akis_network
+
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+  elasticsearch_data:
+    driver: local
+  qdrant_data:
+    driver: local
+
+networks:
+  akis_network:
+    driver: bridge
